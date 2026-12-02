@@ -765,6 +765,91 @@ body.in-room .tab,body.in-room .view{padding-top:calc(env(safe-area-inset-top,0p
 .card.mix-1{--mix-c:var(--tertiary-container);--mix-on:var(--on-tertiary-container)}
 .card.mix-2{--mix-c:var(--secondary-container);--mix-on:var(--on-secondary-container)}
 
+/* ================================================================== Material 3 Expressive: decoración
+   formas de now.js (cookie, trébol, estallido, gema…), tipografía con ejes variables y movimiento
+   con muelle. Todo usa los colores dinámicos de la portada. */
+
+/* portadas de los carruseles: cuadrado suave que se transforma en galleta al pasar por encima
+   y se encoge al pulsar (todas las formas tienen los mismos puntos, así que la transición es fluida) */
+.card img{border-radius:0;clip-path:var(--shape-soft);transition:clip-path .65s var(--spring),transform .45s var(--spring)}
+.card:hover img{border-radius:0;clip-path:var(--shape-cookie12)}
+.card:active img{border-radius:0;transform:scale(.94);clip-path:var(--shape-clover8)}
+.card.round img{border-radius:0;clip-path:var(--shape-circle)}
+.card.round:hover img{clip-path:var(--shape-cookie9);transform:rotate(8deg)}
+.card.mix::before{border-radius:0;clip-path:var(--shape-soft);transition:clip-path .65s var(--spring)}
+.card.mix:hover::before{border-radius:0;clip-path:var(--shape-cookie12)}
+/* número de la mezcla en una pegatina con forma de estallido */
+.mix-n{position:absolute;z-index:2;left:calc(var(--card-w,156px) - 50px);top:calc(var(--card-w,156px) - 50px);width:42px;height:42px;display:grid;place-items:center;
+  background:var(--mix-c);color:var(--mix-on);clip-path:var(--shape-burst);font-weight:800;font-size:17px;font-variation-settings:"ROND" 100;
+  transition:transform .7s var(--spring)}
+.card.mix:hover .mix-n{transform:rotate(60deg) scale(1.12)}
+
+/* viñetas de las secciones: una forma distinta por sección, que gira al pasar por encima */
+h2.sec > span:first-child{display:inline-flex;align-items:center;gap:12px;min-width:0}
+h2.sec[style*="--sec-shape"] > span:first-child::before{content:"";flex:none;width:.72em;height:.72em;background:var(--sec-c,var(--primary));clip-path:var(--sec-shape);
+  transition:transform .8s var(--spring),clip-path .6s var(--spring)}
+h2.sec.tone-1{--sec-c:color-mix(in srgb,var(--on-tertiary-container) 55%,var(--primary))}
+h2.sec.tone-2{--sec-c:color-mix(in srgb,var(--on-secondary-container) 45%,var(--primary))}
+h2.sec:hover > span:first-child::before{transform:rotate(120deg) scale(1.15)}
+
+/* cabecera de Inicio: saludo con tipografía expresiva y formas que giran detrás */
+#tab-home .wrap{position:relative}
+.home-deco{position:absolute;right:calc(var(--gutter) - 26px);top:-30px;width:230px;height:190px;pointer-events:none;z-index:0;
+  transform:translateY(calc(var(--sy,0) * -.25px)) rotate(calc(var(--sy,0) * .06deg));transition:opacity .4s;opacity:.9}
+.home-deco i{position:absolute;display:block;animation:spin 40s linear infinite}
+.home-deco .d1{width:130px;height:130px;right:0;top:34px;background:var(--primary-container);clip-path:var(--shape-cookie12)}
+.home-deco .d2{width:62px;height:62px;right:118px;top:104px;background:var(--tertiary-container);clip-path:var(--shape-burst);animation-duration:26s;animation-direction:reverse}
+.home-deco .d3{width:40px;height:40px;right:128px;top:44px;background:var(--secondary-container);clip-path:var(--shape-clover4);animation-duration:18s}
+.home-deco .d4{width:18px;height:18px;right:96px;top:20px;background:var(--primary);clip-path:var(--shape-gem);animation-duration:12s;opacity:.8}
+#tab-home h1.home-hello{position:relative;z-index:1;margin-bottom:4px;max-width:calc(100% - 64px);animation:helloIn 1.1s var(--ease-emph) both}
+@keyframes helloIn{
+  from{opacity:0;transform:translateY(10px);font-variation-settings:"wght" 300,"ROND" 0;letter-spacing:.02em}
+  to{opacity:1;transform:none;font-variation-settings:"wght" 700,"ROND" 100;letter-spacing:-.025em}}
+.home-sub{position:relative;z-index:1;display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 18px;color:var(--fg2);font-size:15px;font-weight:500;
+  animation:tabIn .7s .15s var(--ease-emph) both}
+.hs-date::first-letter{text-transform:uppercase}
+.hs-dot{width:7px;height:7px;background:var(--primary);clip-path:var(--shape-cookie4)}
+@media (max-width:420px){ .home-deco{transform:scale(.8) translateY(calc(var(--sy,0) * -.3px));transform-origin:top right} }
+
+/* filas: entran una detrás de otra con un muelle */
+.list .row[style*="--i"]{animation:rowIn .55s var(--ease-emph) both;animation-delay:calc(var(--i) * 28ms)}
+@keyframes rowIn{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}
+/* portada de la fila: cuadrado redondeado que se vuelve galleta al pasar por encima */
+.row .art{clip-path:var(--shape-soft);border-radius:0;transition:clip-path .55s var(--spring)}
+.row:hover .art{clip-path:var(--shape-cookie9)}
+.row.playing .art{border-radius:0;clip-path:var(--shape-flower)}
+
+/* cabecera de álbum, lista o mezcla: una forma grande gira detrás de la portada */
+.hero{position:relative}
+.hero > img{position:relative;z-index:1}
+.hero::before{content:"";position:absolute;z-index:0;left:-18px;top:-18px;width:calc(min(220px,48vw) + 36px);aspect-ratio:1;background:var(--primary-container);
+  opacity:.55;clip-path:var(--shape-softburst);animation:spin 50s linear infinite;pointer-events:none}
+.hero.round::before{clip-path:var(--shape-clover8)}
+
+/* grupo de botones: el que pulsas se ensancha y los de al lado le dejan sitio */
+.hero .actions{gap:6px}
+.hero .actions .btn{transition:border-radius .4s var(--spring),transform .4s var(--spring),padding .45s var(--spring),box-shadow .2s,background .2s}
+.hero .actions .btn:active{padding:0 34px;transform:none}
+.hero .actions:has(.btn:active) .btn:not(:active){padding:0 16px}
+
+/* tarjetas de "Tus listas": la forma también cambia al pulsar */
+.tile:active .ph{clip-path:var(--shape-clover4);transform:scale(.92)}
+
+/* indicador de carga con más formas */
+@keyframes m3load{
+  0%{clip-path:var(--shape-cookie9);transform:rotate(0)}
+  17%{clip-path:var(--shape-burst);transform:rotate(70deg)}
+  33%{clip-path:var(--shape-pentagon);transform:rotate(140deg)}
+  50%{clip-path:var(--shape-clover4);transform:rotate(200deg)}
+  67%{clip-path:var(--shape-gem);transform:rotate(250deg)}
+  83%{clip-path:var(--shape-sunny);transform:rotate(310deg)}
+  100%{clip-path:var(--shape-cookie9);transform:rotate(360deg)}}
+
+@media (prefers-reduced-motion:reduce){
+  .home-deco i,.hero::before{animation:none}
+  #tab-home h1.home-hello,.list .row[style*="--i"],.home-sub{animation:none}
+}
+
 /* BPM (bpm.js) */
 .bpm-chip{display:inline-flex;align-items:center;height:28px;margin-top:6px;padding:0 12px;border-radius:14px;font-size:13px;font-weight:600;
   background:var(--secondary-container);color:var(--on-secondary-container);font-variant-numeric:tabular-nums;transition:border-radius .35s var(--spring),opacity .2s}

@@ -25,7 +25,16 @@ const NowPanel = (() => {
     squircle: polygon(squircle(4)),
     // portada: cuadrado redondeado (sonando) y flor de 8 pétalos (en pausa)
     roundsq: polygon(squircle(9)),
-    flower: polygon(cookie(8, .11))
+    flower: polygon(cookie(8, .11)),
+    // más formas de la biblioteca de Material 3 Expressive (decoración, viñetas, portadas)
+    soft: polygon(squircle(4.6)),                       // cuadrado muy redondeado (portadas en reposo)
+    cookie12: polygon(cookie(12, .045)),
+    clover4: polygon(cookie(4, .27)),
+    clover8: polygon(cookie(8, .17)),
+    softburst: polygon(cookie(10, .09)),
+    burst: polygon(a => .8 + .2 * Math.pow(1 - Math.abs(Math.sin(6 * a)), 2.2)),   // estallido de 12 puntas
+    gem: polygon(squircle(1.35)),                       // rombo redondeado
+    triangle: polygon(cookie(3, .2))
   };
   const rs = document.documentElement.style;
   Object.entries(S).forEach(([k, v]) => rs.setProperty('--shape-' + k, v));

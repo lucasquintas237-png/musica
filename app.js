@@ -1025,7 +1025,8 @@ const App = {
   },
   trackList(list, opts = {}) {
     const box = el('<div class="list"></div>');
-    list.forEach((t, i) => box.appendChild(this.trackRow(t, i, list, opts)));
+    // entran una detrás de otra, con muelle (solo las primeras: el resto ya está fuera de la pantalla)
+    list.forEach((t, i) => { const r = this.trackRow(t, i, list, opts); if (i < 14) r.style.setProperty('--i', i); box.appendChild(r); });
     if (!list.length) box.appendChild(el(`<div class="empty">${esc(opts.empty || 'Nada por aquí todavía.')}</div>`));
     return box;
   },
@@ -1044,6 +1045,11 @@ const App = {
   },
   section(title, more) {
     const h = el(`<h2 class="sec"><span>${esc(title)}</span></h2>`);
+    // viñeta con una forma Expressive distinta (siempre la misma para cada título)
+    const SH = ['cookie9', 'clover4', 'burst', 'gem', 'sunny', 'triangle', 'clover8', 'softburst'];
+    const k = [...String(title)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 3);
+    h.style.setProperty('--sec-shape', `var(--shape-${SH[k % SH.length]})`);
+    h.classList.add('tone-' + (k % 3));
     if (more) { const b = el('<button class="more">Ver todo</button>'); b.onclick = more; h.appendChild(b); }
     return h;
   },
@@ -1269,6 +1275,19 @@ const App = {
     const hello = hr < 6 ? 'Buenas noches' : hr < 13 ? 'Buenos días' : hr < 21 ? 'Buenas tardes' : 'Buenas noches';
     const hist = Library.history(), favs = Library.favs(), pls = Library.playlists();
     const w = el(`<div class="wrap"><h1 class="title">${hello}</h1></div>`);
+    /* cabecera decorada (Material 3 Expressive): formas de colores que giran despacio detrás del
+       saludo y se desplazan al hacer scroll, y debajo la fecha y lo que llevas escuchado hoy */
+    const today = new Date(), mins = Math.round(((Library.stats().days || {})[today.toISOString().slice(0, 10)] || 0) / 60);
+    let date = '';
+    try { date = today.toLocaleDateString((window.I18n && I18n.lang) || 'es', { weekday: 'long', day: 'numeric', month: 'long' }); } catch (_) {}
+    const h1 = $('h1.title', w);
+    h1.classList.add('home-hello');
+    h1.insertAdjacentHTML('beforebegin', '<div class="home-deco" aria-hidden="true"><i class="d1"></i><i class="d2"></i><i class="d3"></i><i class="d4"></i></div>');
+    h1.insertAdjacentHTML('afterend', `<p class="home-sub"><span class="hs-date">${esc(date)}</span>${mins ? `<span class="hs-dot"></span><span>${mins} min de música hoy</span>` : ''}</p>`);
+    if (!tab._decoScroll) {
+      tab._decoScroll = true;
+      tab.addEventListener('scroll', () => { const d = $('.home-deco', tab); d && d.style.setProperty('--sy', Math.min(400, tab.scrollTop)); }, { passive: true });
+    }
 
     if (!hist.length && !favs.length && !pls.length) {
       w.appendChild(el(`<div class="group" style="padding:22px"><h2 style="margin:0 0 6px">Empieza a escuchar</h2>
@@ -1305,7 +1324,7 @@ const App = {
         if (d.mixes && d.mixes.length) {
           mixBox.appendChild(this.section('Tus mezclas diarias'));
           mixBox.appendChild(this.shelf(d.mixes.map(m => ({ ...m, title: m.title, sub: m.sub, cover: m.cover })), m => this.openMix(m)));
-          mixBox.querySelectorAll('.card').forEach((c, i) => c.classList.add('mix', 'mix-' + (i % 3)));
+          mixBox.querySelectorAll('.card').forEach((c, i) => { c.classList.add('mix', 'mix-' + (i % 3)); c.insertAdjacentHTML('beforeend', `<span class="mix-n" aria-hidden="true">${i + 1}</span>`); });
         }
         if (d.because) {
           const b = d.because;

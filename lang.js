@@ -69,6 +69,7 @@ const I18n = (() => {
     ["Buenas noches, {x}", "Boas noites, {x}", "Bona nit, {x}", "Gabon, {x}", "Good evening, {x}"],
     ["Buenas tardes, {x}", "Boas tardes, {x}", "Bona tarda, {x}", "Arratsalde on, {x}", "Good afternoon, {x}"],
     ["Buenos días, {x}", "Bos días, {x}", "Bon dia, {x}", "Egun on, {x}", "Good morning, {x}"],
+    ["{x} min de música hoy", "{x} min de música hoxe", "{x} min de música avui", "{x} min musika gaur", "{x} min of music today"],
     ["Busca cualquier canción o artista. También puedes pegar un enlace de YouTube Music o de una lista de Spotify.", "Busca calquera canción ou artista. Tamén podes pegar unha ligazón de YouTube Music ou dunha lista de Spotify.", "Cerca qualsevol cançó o artista. També pots enganxar un enllaç de YouTube Music o d'una llista de Spotify.", "Bilatu edozein abesti edo artista. YouTube Musiceko esteka bat edo Spotifyko zerrenda baten esteka ere itsats dezakezu.", "Search for any song or artist. You can also paste a YouTube Music link or a Spotify playlist link."],
     ["Busca otro artista", "Busca outro artista", "Cerca un altre artista", "Bilatu beste artista bat", "Search for another artist"],
     ["Buscador", "Buscador", "Cercador", "Bilatzailea", "Search"],
