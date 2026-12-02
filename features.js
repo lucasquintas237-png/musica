@@ -259,22 +259,22 @@ const Features = (() => {
       if (!list.length) return toast('No se encontraron canciones parecidas');
       const s = App.state;
       if (App.current && App.current.id === t.id) {
-        s.queue.splice(s.index + 1, s.queue.length, ...list);
+        s.queue.splice(s.index + 1, s.queue.length, ...list.map(x => ({ ...x, _r: 1 })));
         s.from = 'Radio de ' + t.title;
         $('#p-from').textContent = s.from;
         App.emit('queue'); App.saveQueue();
         toast('Radio lista: ' + list.length + ' canciones');
-      } else App.playList([t, ...list], 0, 'Radio de ' + t.title);
+      } else App.playList([t, ...list.map(x => ({ ...x, _r: 1 }))], 0, 'Radio de ' + t.title);
     } catch (e) { toast('No se pudo crear la radio'); }
   }
   async function extendRadio(t, playNext) {
     try {
       const s = App.state, have = new Set(s.queue.map(x => x.id).concat(s.queue.map(x => x.vid)).filter(Boolean));
       // radio ordenada según tus gustos (sin lo que acabas de oír ni lo que sueles saltar)
-      const list = (window.Reco ? await Reco.radioFor(t, { exclude: have }) : await YTM.radio(t.id)).filter(x => !have.has(x.id));
+      const list = (window.Reco ? await Reco.radioFor(t, { exclude: have, follow: true }) : await YTM.radio(t.id)).filter(x => !have.has(x.id));
       // (si se amplía por adelantado, para el fundido, no se para nada aunque falle)
       if (!list.length) { if (playNext) { s.playing = false; App.updatePlaying(); } return; }
-      s.queue.push(...list.map(x => ({ ...x })));
+      s.queue.push(...list.map(x => ({ ...x, _r: 1 })));
       App.emit('queue');
       if (playNext) { s.index++; App.start(); }
       App.saveQueue();

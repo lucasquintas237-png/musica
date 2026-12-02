@@ -698,7 +698,7 @@ const App = {
       const s = this.state, cur = this.current;
       if (!cur || (cur.id !== t.id && cur.vid !== t.id)) return;     // ya se cambió de canción
       const have = new Set(s.queue.map(x => x.id).concat(s.queue.map(x => x.vid)).filter(Boolean));
-      s.queue.push(...list.filter(x => !have.has(x.id)).map(x => ({ ...x })));
+      s.queue.push(...list.filter(x => !have.has(x.id)).map(x => ({ ...x, _r: 1 })));
       this.emit('queue'); this.saveQueue();
     } catch (_) {}
   },
@@ -757,7 +757,7 @@ const App = {
       if (st === -1 || st === 5 || st === 2) toast('No empieza a sonar: toca ▶. Si sigue sin sonar, revisa el volumen y que el móvil no esté en silencio.', 6000);
       else if (st === 3) toast('La canción tarda en cargar: la conexión va lenta', 4000);
     }, 8000);
-    this._counted = false;
+    this._counted = false; this._liked = false;
     Library.addHistory(t);
     this.emit('track', t);
     this.emit('queue');
@@ -767,7 +767,11 @@ const App = {
     if (!s.queue.length) return;
     if (!auto && this.current && Player.ready) {
       const cur = Player.time(), dur = Player.duration() || this.current.dur || 0;
-      if (cur > 1 && cur < Math.min(30, dur * .4 || 30)) Library.countSkip(this.current);
+      if (cur > 1 && cur < Math.min(30, dur * .4 || 30)) {
+        Library.countSkip(this.current);
+        // la radio aprende al momento: fuera de la cola lo que ya no te apetece
+        if (window.Reco) { Reco.onSkip(this.current); if (Reco.pruneQueue(s.queue, s.index)) this.emit('queue'); }
+      }
     }
     if (auto && typeof Features !== 'undefined' && Features.consumeEndOfTrack()) { s.playing = false; this.updatePlaying(); return; }
     if (auto && s.repeat === 'one') { Player.seek(0); Player.play(); return; }
@@ -941,6 +945,8 @@ const App = {
     if (this.state.playing) {
       Library.addTime(t, .25);
       if (!this._counted && cur > Math.min(30, dur / 2)) { this._counted = true; Library.countPlay(t); }
+      // escuchada de verdad (más de la mitad): cuenta como «me gusta» de esta sesión
+      if (!this._liked && dur > 0 && cur > dur * .5) { this._liked = true; window.Reco && Reco.onPlay(t); }
       // por dónde va (para seguir ahí al volver a abrir la app); cada 3 s basta
       if (Date.now() - (this._posAt || 0) > 3000) this.savePos(cur);
     }
@@ -986,7 +992,7 @@ const App = {
     const t = this.current;
     if (!t) return;
     ++this._tok;
-    this._tries = 0; this._counted = false;
+    this._tries = 0; this._counted = false; this._liked = false;
     // la anterior ha acabado: cuenta para "parar tras X canciones"
     if (typeof Features !== 'undefined') Features.consumeEndOfTrack();
     s.playing = true;

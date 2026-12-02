@@ -79,6 +79,31 @@ const Reco = (() => {
     return sc._ids[k];
   }
 
+  /* ---------------------------------------------------------------- sesión */
+  /* Lo que haces ahora mismo (últimas 2 h): lo que saltas y lo que escuchas. Pesa mucho más que el
+     historial, para que la radio se corrija al momento (saltas dos de un artista → deja de salir). */
+  const SESSION = 2 * 3600e3;
+  const ses = { skips: [], plays: [] };
+  const live = l => l.filter(x => Date.now() - x.at < SESSION);
+  function onSkip(t) {
+    if (!t || !t.id) return;
+    ses.skips = live(ses.skips).concat({ id: t.id, a: artistKey(t.artist), at: Date.now() }).slice(-60);
+    invalidate();
+  }
+  function onPlay(t) {
+    if (!t || !t.id) return;
+    ses.plays = live(ses.plays).filter(x => x.id !== t.id).concat({ id: t.id, a: artistKey(t.artist), t, at: Date.now() }).slice(-40);
+  }
+  function session() {
+    ses.skips = live(ses.skips); ses.plays = live(ses.plays);
+    const skipA = new Map(), likeA = new Map();
+    ses.skips.forEach(x => x.a && skipA.set(x.a, (skipA.get(x.a) || 0) + 1));
+    ses.plays.forEach(x => x.a && likeA.set(x.a, (likeA.get(x.a) || 0) + 1));
+    return { skipIds: new Set(ses.skips.map(x => x.id)), skipA, likeA, liked: ses.plays.slice().reverse().map(x => x.t) };
+  }
+  // la misma canción con otro id (videoclip y pista de audio, resubidas…)
+  const songKey = t => { const b = baseTitle(t.title); return b ? artistKey(t.artist) + '|' + b : t.id; };
+
   /* ---------------------------------------------------------------- perfil */
   function profile() {
     const hist = Library.history(), stats = Library.stats(), favs = Library.favs();
@@ -89,15 +114,20 @@ const Reco = (() => {
       song.set(t.id, (song.get(t.id) || 0) + w);
       const k = artistKey(t.artist); if (k) artist.set(k, (artist.get(k) || 0) + w);
     };
-    hist.forEach((t, i) => add(t, 2 * Math.pow(.96, i)));                 // lo reciente pesa más
-    const now = Date.now();
-    Object.values(stats.plays || {}).forEach(e => {
+    const plays = stats.plays || {};
+    // el historial apunta la canción al empezar: las que saltaste no cuentan como gusto
+    hist.forEach((t, i) => { const e = plays[t.id]; if (!(e && (e.skips || 0) > (e.n || 0))) add(t, 2 * Math.pow(.96, i)); });
+    const now = Date.now(), hr = new Date().getHours();
+    Object.values(plays).forEach(e => {
       const sk = e.skips || 0, n = e.n || 0, dur = (e.t && e.t.dur) || 0;
       // escucharla entera cuenta más que dejarla a medias
       const done = dur && n ? Math.min(1.2, (e.secs || 0) / (n * dur)) : .5;
       // lo que te gusta últimamente pesa más que lo de hace meses
       const fresh = e.last ? 2 * Math.exp(-(now - e.last) / (14 * 864e5)) : 0;
-      add(e.t, Math.log2(1 + n) * 1.2 + done * 1.5 + fresh + Math.min(2, (e.secs || 0) / 900) - sk * 1.5);
+      // hora del día: lo que sueles poner a estas horas (±1 h) pesa algo más
+      let at = 0;
+      if (e.h && e.secs > 120) at = ([hr - 1, hr, hr + 1].reduce((a, h) => a + (e.h[(h + 24) % 24] || 0), 0) / e.secs) * 1.5;
+      add(e.t, Math.log2(1 + n) * 1.2 + done * 1.5 + fresh + at + Math.min(2, (e.secs || 0) / 900) - sk * 1.5);
       const k = artistKey(e.t && e.t.artist);
       if (k && sk) { const a = askips.get(k) || { s: 0, n: 0 }; a.s += sk; a.n += n; askips.set(k, a); }
     });
@@ -113,7 +143,7 @@ const Reco = (() => {
     const banned = new Set(dis.artists || []);
     banned.forEach(k => artist.set(k, (artist.get(k) || 0) - 6));
     const recent = new Set(hist.slice(0, 25).map(t => t.id));
-    return { artist, song, tracks, askips, skipped, recent, hist, favs, banned };
+    return { artist, song, tracks, askips, skipped, recent, hist, favs, banned, ses: session() };
   }
 
   // las mejores canciones del perfil, de artistas distintos
@@ -138,18 +168,24 @@ const Reco = (() => {
       const c = byId.get(t.id) || { t, w: 0, n: 0 };
       c.w += w; c.n++; byId.set(t.id, c);
     }
-    const scored = [...byId.values()].filter(c => !p.skipped.has(c.t.id) && !(p.banned && p.banned.has(artistKey(c.t.artist)))).map(c => {
+    const ss = p.ses || { skipIds: new Set(), skipA: new Map(), likeA: new Map() };
+    const recentKeys = new Set(p.hist.slice(0, 25).map(songKey));
+    const scored = [...byId.values()].filter(c => !p.skipped.has(c.t.id) && !ss.skipIds.has(c.t.id) && !(p.banned && p.banned.has(artistKey(c.t.artist)))).map(c => {
       const k = artistKey(c.t.artist), aff = Math.max(0, p.artist.get(k) || 0), sk = p.askips.get(k);
       let s = c.w + affW * Math.log2(1 + aff) + (c.n - 1) * .8;          // aparece en varias radios: mejor
       if (sk && sk.s > sk.n) s -= Math.min(2, (sk.s - sk.n) * .3);        // artista que sueles saltar
-      if (p.recent.has(c.t.id)) s -= 2.5;                                 // lo acabas de oír
+      // ahora mismo: artista saltado en esta sesión, muy abajo; artista que estás escuchando, arriba
+      s -= Math.min(6, (ss.skipA.get(k) || 0) * 2.2);
+      s += Math.min(1.5, (ss.likeA.get(k) || 0) * .5);
+      if (p.recent.has(c.t.id) || recentKeys.has(songKey(c.t))) s -= 2.5; // lo acabas de oír (aunque sea otra versión)
       else if (discover && (p.song.get(c.t.id) || 0) > 0) s -= .4;         // ya conocida: deja sitio a lo nuevo
       return { t: c.t, s };
     }).sort((a, b) => b.s - a.s);
-    const out = [], per = new Map();
+    const out = [], per = new Map(), keys = new Set();
     for (const x of scored) {
-      const k = artistKey(x.t.artist);
-      if ((per.get(k) || 0) >= perArtist) continue;
+      const k = artistKey(x.t.artist), sk = songKey(x.t);
+      if ((per.get(k) || 0) >= perArtist || keys.has(sk)) continue;   // sin la misma canción dos veces
+      keys.add(sk);
       per.set(k, (per.get(k) || 0) + 1);
       out.push(x.t);
       if (out.length >= limit) break;
@@ -164,13 +200,24 @@ const Reco = (() => {
        · canciones de sus artistas parecidos (mismo estilo).
      Si la radio de YouTube viene pobre (pasa desde servidores en la nube), lo del artista y sus
      parecidos la sostiene igualmente. */
-  async function radioFor(t, { exclude = new Set(), limit = 40 } = {}) {
+  /* follow: la radio que sigue sola al acabar la cola. Además de la última canción tiene en cuenta
+     lo que has escuchado entero en esta sesión, y si la última la saltaste, parte de la anterior
+     que sí escuchaste (no de la que no te gustó). */
+  async function radioFor(t, { exclude = new Set(), limit = 40, follow = false } = {}) {
     const p = profile();
-    const seed = { ...t, id: t.vid || t.id };
     const ex = new Set([...exclude, t.id, t.vid].filter(Boolean));
-    const [rlist, pool] = await Promise.all([
+    let base = t;
+    const liked = follow ? p.ses.liked.filter(x => x.id !== t.id && x.id !== t.vid) : [];
+    if (follow && p.ses.skipIds.has(t.id) && liked[0]) base = liked[0];
+    const seed = { ...base, id: base.vid || base.id };
+    ex.add(base.id); if (base.vid) ex.add(base.vid);
+    // hasta dos canciones más de la sesión, de otros artistas, como semillas secundarias
+    const extra = liked.filter(x => x.id !== base.id && artistKey(x.artist) !== artistKey(seed.artist))
+      .filter((x, i, a) => a.findIndex(y => artistKey(y.artist) === artistKey(x.artist)) === i).slice(0, 2);
+    const [rlist, pool, ...more] = await Promise.all([
       radio(seed.id).catch(() => []),
-      artistPool(seed).catch(() => ({ own: [], similar: [] }))
+      artistPool(seed).catch(() => ({ own: [], similar: [] })),
+      ...extra.map(x => radio(x.vid || x.id).catch(() => []))
     ]);
     const good = rlist.filter(c => c.id && !isVariant(seed, c));
     // calidad de la radio: cuántos artistas distintos trae (una radio "buena" trae muchos)
@@ -181,6 +228,11 @@ const Reco = (() => {
     const push = (c, w) => { if (c.id && !seen.has(c.id) && !isVariant(seed, c)) { seen.add(c.id); cands.push({ t: c, w, n: 1 }); } };
     pool.own.slice(0, 6).forEach((c, i) => push(c, 1.6 / (1 + i * .25)));
     pool.similar.forEach((c, i) => push(c, (rw < 3 ? 2.2 : 1.5) / (1 + i * .06)));
+    // radios de lo que llevas escuchando: suman si coinciden con la principal y añaden algo de su estilo
+    more.forEach((l, j) => l.filter(c => c.id && !isVariant(extra[j], c)).slice(0, 15).forEach((c, i) => {
+      if (seen.has(c.id)) { const x = cands.find(y => y.t.id === c.id); if (x) x.w += .6; }
+      else push(c, .9 / (1 + i * .1));
+    }));
     return spread(rank(cands, p, { limit, perArtist: 3, exclude: ex, discover: false, aff: .25 }));
   }
   // canciones del artista de la semilla y de sus artistas parecidos (intercaladas)
@@ -221,8 +273,14 @@ const Reco = (() => {
     const p = profile();
     const sig = (p.hist[0] && p.hist[0].id) + '|' + p.favs.length + '|' + p.song.size;
     if (homeCache && homeCache.sig === sig && Date.now() - homeCache.t < 15 * 60e3) return homeCache.data;
-    const top = seeds(p, 3);
-    if (!top.length) return { forYou: [], mixes: [], because: null };
+    // semillas: tu canción favorita del momento y dos más que cambian cada día entre tus 8 primeras
+    // (así «Para ti» no es siempre lo mismo)
+    const pool8 = seeds(p, 8);
+    if (!pool8.length) return { forYou: [], mixes: [], because: null };
+    let h = [...new Date().toISOString().slice(0, 10)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+    const rnd = () => (h = (h * 1103515245 + 12345) >>> 0) / 4294967296;
+    const rest = pool8.slice(1).map((t, i) => ({ t, k: rnd() / (1 + i * .15) })).sort((a, b) => b.k - a.k).map(x => x.t);
+    const top = [pool8[0], ...rest.slice(0, 2)];
     const radios = await Promise.all(top.map(s => radio(s.id).catch(() => [])));
     const forYou = rank(radios.flatMap(l => fromRadio(l)), p, { limit: 20, perArtist: 2, exclude: new Set(top.map(s => s.id)) });
 
@@ -258,6 +316,19 @@ const Reco = (() => {
   }
 
   function invalidate() { homeCache = null; }
-  return { profile, radioFor, home, rank, radio, artistKey, invalidate, dislike, isVariant };
+
+  /* Tras saltar: las canciones que puso la radio (no las que pusiste tú) se corrigen al momento.
+     Si ya has saltado dos de un artista en esta sesión, las suyas que quedaban en la cola se quitan. */
+  function pruneQueue(queue, from) {
+    const ss = session();
+    let removed = 0;
+    for (let i = queue.length - 1; i > from; i--) {
+      const x = queue[i];
+      if (!x || !x._r) continue;
+      if (ss.skipIds.has(x.id) || (ss.skipA.get(artistKey(x.artist)) || 0) >= 2) { queue.splice(i, 1); removed++; }
+    }
+    return removed;
+  }
+  return { profile, radioFor, home, rank, radio, artistKey, invalidate, dislike, isVariant, onSkip, onPlay, pruneQueue };
 })();
 window.Reco = Reco;
