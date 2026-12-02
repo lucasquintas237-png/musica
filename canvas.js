@@ -76,7 +76,7 @@ const Canvas = (() => {
     if (t !== forTrack) return lookup(t);
     if (!want || !open()) {                              // sin vídeo, o el reproductor cerrado: quieto
       if (yt && ready && loaded) try { yt.pauseVideo(); } catch (_) {}
-      if (!want) show(false);
+      show(false);                                       // al volver a abrir aparece cuando ya se mueve
       return;
     }
     if (!yt) { if (window.YT && YT.Player) build(); return; }
@@ -88,12 +88,16 @@ const Canvas = (() => {
     }
     let st = -1, cur = 0;
     try { st = yt.getPlayerState(); cur = yt.getCurrentTime() || 0; } catch (_) {}
-    if (App.state.playing) {
-      if (st !== 1 && st !== 3) try { yt.playVideo(); } catch (_) {}
-      // bucle: al pasar los 10 s vuelve al principio del trozo, con un fundido corto para que no salte
-      if (cur >= start + LEN - 0.35) host.classList.add('dip');
-      if (cur >= start + LEN || cur < start - 1) { try { yt.seekTo(start, true); } catch (_) {} setTimeout(() => host.classList.remove('dip'), 300); }
-    } else if (st === 1) try { yt.pauseVideo(); } catch (_) {}
+    /* En pausa el vídeo no se pausa (YouTube pondría su botón de «play» en medio): va a cámara
+       lenta, que parece casi quieto. Si de todos modos queda pausado, se vuelve a poner en marcha. */
+    const rate = App.state.playing ? 1 : 0.25;
+    try { if (yt.getPlaybackRate() !== rate) yt.setPlaybackRate(rate); } catch (_) {}
+    if (st === 3) host.classList.add('dip');             // cargando: sin la ruedecita de YouTube a la vista
+    else if (st === 1 && !(cur >= start + LEN - 0.35)) host.classList.remove('dip');
+    if (st !== 1 && st !== 3) try { yt.playVideo(); } catch (_) {}
+    // bucle: al pasar los 10 s vuelve al principio del trozo, con un fundido corto para que no salte
+    if (cur >= start + LEN - 0.35) host.classList.add('dip');
+    if (cur >= start + LEN || cur < start - 1) { try { yt.seekTo(start, true); } catch (_) {} setTimeout(() => host.classList.remove('dip'), 300); }
   }
 
   setInterval(sync, 150);
