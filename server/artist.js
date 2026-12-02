@@ -8,6 +8,8 @@
    Los números de Spotify (oyentes, seguidores, puesto mundial) no están en ninguna fuente abierta:
    solo en su API privada, que no se usa. Los oyentes y suscriptores los pone la app desde
    YouTube Music. Los textos de Wikipedia son CC BY-SA: la app enlaza el artículo. */
+import { artist } from './ytm.js';
+
 const UA = 'MusicaApp/1.0 (artist info; Cloudflare Worker)';
 const LANGS = ['es', 'gl', 'ca', 'eu', 'en'];
 const CH_RE = /^UC[\w-]{22}$/;
@@ -86,19 +88,65 @@ async function build(yt, name, lang) {
   };
 }
 
-export async function handleArtist(request) {
+/* Descripción corta con IA (Workers AI de Cloudflare, gratis hasta un límite diario) para los
+   artistas sin artículo en Wikipedia ni descripción en YouTube Music. Para que no se invente nada,
+   solo se le dan datos reales (sus canciones populares y artistas parecidos, de YouTube Music, y lo
+   que haya en Wikidata) y se le pide que no añada fechas, lugares, premios ni cifras que no estén
+   ahí. Se guarda con el resto de la ficha, así que cada artista se genera una vez. */
+const LANG_NAME = { es: 'español de España', gl: 'gallego', ca: 'catalán', eu: 'euskera', en: 'English' };
+const MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+async function aiBio(env, ytmId, name, facts, lang) {
+  if (!env || !env.AI || !CH_RE.test(ytmId)) return '';
+  const a = await artist(ytmId).catch(() => null);
+  if (!a || !(a.name || name)) return '';
+  const me = String(a.name || name).toLowerCase();
+  const songs = (a.songs || []).slice(0, 6).map(s => {
+    const feat = String(s.artist || '').split(/\s*(?:,|&| y | x )\s*/).map(x => x.trim()).filter(x => x && x.toLowerCase() !== me);
+    return `«${s.title}»${feat.length ? ' (con ' + feat.join(', ') + ')' : ''}`;
+  });
+  if (!songs.length) return '';                  // sin nada real en lo que basarse, mejor no decir nada
+  const data = [
+    `Artista: ${a.name || name}`,
+    `Canciones más escuchadas en YouTube Music: ${songs.join(', ')}`,
+    (a.similar || []).length ? `Artistas parecidos según YouTube Music: ${a.similar.slice(0, 6).map(s => s.name).join(', ')}` : '',
+    facts && facts.genres && facts.genres.length ? `Géneros (Wikidata): ${facts.genres.join(', ')}` : '',
+    facts && (facts.place || facts.country) ? `Origen (Wikidata): ${[facts.place, facts.country].filter(Boolean).join(', ')}` : '',
+    facts && facts.formed ? `Año de formación (Wikidata): ${facts.formed.y}` : '',
+    facts && facts.born ? `Año de nacimiento (Wikidata): ${facts.born.y}` : ''
+  ].filter(Boolean).join('\n').replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').slice(0, 1500);
+  const r = await env.AI.run(MODEL, {
+    messages: [
+      { role: 'system', content: `Escribes la ficha breve de un artista para una app de música, en ${LANG_NAME[lang] || 'español'}. ` +
+        'Usa SOLO los datos que te doy. No inventes fechas, lugares, discográficas, premios, cifras ni biografía que no estén en los datos. ' +
+        'Describe su música y su estilo a partir de sus canciones, géneros y artistas parecidos, y menciona dos o tres de sus canciones. ' +
+        'Entre 2 y 3 frases, máximo 60 palabras, tono natural, sin listas, sin markdown, sin comillas al principio ni al final, sin decir que eres una IA.' },
+      { role: 'user', content: data }
+    ],
+    max_tokens: 160, temperature: 0.4
+  });
+  let t = String((r && (r.response || (r.result && r.result.response))) || '').replace(/[*_#`>]/g, '').replace(/\s+/g, ' ').trim();
+  t = t.replace(/^["'«“]+|["'»”]+$/g, '').trim();
+  if (t.length < 40) return '';
+  if (t.length > 600) t = t.slice(0, 600).replace(/\s+\S*$/, '') + '…';
+  return t;
+}
+
+export async function handleArtist(request, env) {
   const u = new URL(request.url);
   const yt = [u.searchParams.get('yt'), u.searchParams.get('ytm')].filter(Boolean).map(String);
+  const ytm = String(u.searchParams.get('ytm') || '');
   const name = String(u.searchParams.get('name') || '').trim().slice(0, 100);
   const lang = LANGS.includes(u.searchParams.get('lang')) ? u.searchParams.get('lang') : 'es';
+  const wantAi = u.searchParams.get('ai') === '1';      // la app lo pide si YouTube Music no trae descripción
   if (!yt.some(c => CH_RE.test(c)) && !name) return json(400, { error: 'Falta el artista' });
   // caché de Cloudflare (una semana); la clave no lleva datos de la persona
-  const key = new Request(`https://cache.musica/artistinfo/v1/${lang}/${yt.filter(c => CH_RE.test(c)).join(',')}/${encodeURIComponent(name.toLowerCase())}`);
+  const key = new Request(`https://cache.musica/artistinfo/v2/${lang}/${wantAi ? 'ai' : 'no'}/${yt.filter(c => CH_RE.test(c)).join(',')}/${encodeURIComponent(name.toLowerCase())}`);
   const cache = typeof caches !== 'undefined' && caches.default;
   if (cache) { const hit = await cache.match(key); if (hit) return hit; }
   let data;
   try { data = await build(yt, name, lang); } catch (_) { return json(502, { error: 'No se pudo consultar Wikipedia' }); }
-  const res = json(200, data, 'public, max-age=' + (data.found ? 604800 : 86400));
+  if (wantAi && !data.wiki) data.ai = await aiBio(env, ytm, name, data.facts, lang).catch(() => '');
+  const res = json(200, data, 'public, max-age=' + (data.found || data.ai ? 604800 : 86400));
   if (cache) await cache.put(key, res.clone()).catch(() => {});
   return res;
 }

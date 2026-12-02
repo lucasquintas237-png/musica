@@ -20,6 +20,9 @@
     "bindings": [{ "name": "ROOMS", "class_name": "RoomHub" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomHub"] }],
+  // Workers AI (gratis hasta un límite diario): descripciones cortas de los artistas que no tienen
+  // biografía en Wikipedia ni en YouTube Music (server/artist.js)
+  "ai": { "binding": "AI" },
   // Secreto DATA_KEY (NO va aquí ni en el código): clave con la que se cifran los datos de las
   // cuentas y se protegen las contraseñas (server/crypto.js). Se pone en el panel de Cloudflare:
   // Workers & Pages > musica > Settings > Variables and Secrets > Add > tipo "Secret".

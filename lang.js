@@ -123,6 +123,7 @@ const I18n = (() => {
     ["Origen", "Orixe", "Origen", "Jatorria", "Origin"],
     ["Leer menos", "Ler menos", "Llegeix menys", "Irakurri gutxiago", "Read less"],
     ["Ver artista", "Ver artista", "Mostra l'artista", "Ikusi artista", "View artist"],
+    ["Descripción generada con IA a partir de sus canciones", "Descrición xerada con IA a partir das súas cancións", "Descripció generada amb IA a partir de les seves cançons", "Abestietatik IAz sortutako deskribapena", "AI-generated description based on their songs"],
     ["Biografía: Wikipedia (CC BY-SA)", "Biografía: Wikipedia (CC BY-SA)", "Biografia: Viquipèdia (CC BY-SA)", "Biografia: Wikipedia (CC BY-SA)", "Bio: Wikipedia (CC BY-SA)"],
     ["No hay biografía de este artista.", "Non hai biografía deste artista.", "No hi ha biografia d'aquest artista.", "Ez dago artista honen biografiarik.", "No bio for this artist."],
     ["No hay información de este artista.", "Non hai información deste artista.", "No hi ha informació d'aquest artista.", "Ez dago artista honi buruzko informaziorik.", "No info for this artist."],

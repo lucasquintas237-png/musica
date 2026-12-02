@@ -5,7 +5,8 @@
    Sale en la página de cada artista, en el reproductor (botón "Artista") y en el panel
    "Ahora suena" del ordenador. Se guarda una semana en este navegador. */
 const ArtistInfo = (() => {
-  const LS = 'mz:artistInfo', TTL = 7 * 86400e3, mem = new Map(), inflight = new Map();
+  // (antes 'mz:artistInfo', que también usaba reco.js y se pisaban)
+  const LS = 'mz:artistCard', TTL = 7 * 86400e3, mem = new Map(), inflight = new Map();
   const lang = () => (window.I18n && I18n.lang) || 'es';
   const read = () => { try { return JSON.parse(localStorage.getItem(LS) || '{}'); } catch (_) { return {}; } };
   function save(k, v) {
@@ -29,12 +30,15 @@ const ArtistInfo = (() => {
       const a = ytm || await YTM.artist(id);
       const q = new URLSearchParams({ ytm: id, name: a.name || name || '', lang: lang() });
       if (a.channelId) q.set('yt', a.channelId);
-      const w = await fetch('/api/artistinfo?' + q, { credentials: 'same-origin' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
       const ytDesc = String(a.desc || '').trim();
+      // sin descripción en YouTube Music: si tampoco hay Wikipedia, el servidor la escribe con IA
+      if (ytDesc.length <= 60) q.set('ai', '1');
+      const w = await fetch('/api/artistinfo?' + q, { credentials: 'same-origin' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+      const fromAi = !(w.wiki && w.wiki.text) && ytDesc.length <= 60 && !!w.ai;
       const v = {
         t: Date.now(), id, name: a.name || name || '', img: big(a.banner) || a.cover || '', cover: a.cover || '',
-        listeners: a.listeners || '', subs: a.subs || '',
-        bio: (w.wiki && w.wiki.text) || (ytDesc.length > 60 ? ytDesc : ''),
+        listeners: a.listeners || '', subs: a.subs || '', ai: fromAi,
+        bio: (w.wiki && w.wiki.text) || (ytDesc.length > 60 ? ytDesc : '') || (fromAi ? String(w.ai) : ''),
         wiki: w.wiki ? { url: w.wiki.url, lang: w.wiki.lang } : null,
         facts: w.facts || null, spotify: w.spotify || ''
       };
@@ -104,6 +108,7 @@ const ArtistInfo = (() => {
     if (v.spotify) links.appendChild(el(`<a class="btn tonal" href="https://open.spotify.com/artist/${esc(v.spotify)}" target="_blank" rel="noopener noreferrer">Spotify</a>`));
     if (v.wiki) links.appendChild(el(`<a class="btn tonal" href="${esc(v.wiki.url)}" target="_blank" rel="noopener noreferrer">Wikipedia</a>`));
     if (v.wiki) c.querySelector('.ai-main').appendChild(el('<small class="ai-src muted">Biografía: Wikipedia (CC BY-SA)</small>'));
+    else if (v.ai) c.querySelector('.ai-main').appendChild(el('<small class="ai-src muted">Descripción generada con IA a partir de sus canciones</small>'));
     return c;
   }
 

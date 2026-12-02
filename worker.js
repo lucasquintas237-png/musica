@@ -71,7 +71,7 @@ async function api(request, env, p, ctx) {
     const denied = await requireSession(request, env);
     if (denied) return denied;
     // ficha "Acerca del artista" (Wikidata y Wikipedia)
-    if (p === 'artistinfo' && request.method === 'GET') return await handleArtist(request);
+    if (p === 'artistinfo' && request.method === 'GET') return await handleArtist(request, env);
   } catch (e) {
     console.error('api', p, e);
     return fail(e && e.status || 500, e && e.status ? e.message : 'Error del servidor');
