@@ -318,6 +318,15 @@ input[type=range]::-moz-range-thumb{width:4px;height:40px;border:0;border-radius
 #player .pbg{position:absolute;inset:0;z-index:0}
 #player .bg-shade{background:linear-gradient(180deg,rgba(0,0,0,.18),rgba(0,0,0,.62))}
 [data-theme="light"] #player .bg-shade{background:linear-gradient(180deg,rgba(255,255,255,.3),rgba(255,255,255,.78))}
+/* fondo de vídeo (canvas.js): trozo del videoclip en bucle, ampliado desde 480×270 y desenfocado */
+#player .p-canvas{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none;opacity:0;transition:opacity .9s ease;background:#000}
+#player .p-canvas.on{opacity:1}
+#player .p-canvas.on.dip{opacity:.4;transition-duration:.25s}
+#player .pc-frame{position:absolute;left:50%;top:50%;width:480px;height:270px;transform-origin:center;filter:blur(1.4px) saturate(1.15);overflow:hidden}
+/* el vídeo es más grande que el marco: los rótulos de YouTube (título, logo, «Más vídeos») quedan fuera */
+#player .pc-frame iframe{position:absolute;width:170%;height:170%;left:-35%;top:-35%;border:0;display:block;pointer-events:none}
+#player .p-canvas::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.42),rgba(0,0,0,.2) 35%,rgba(0,0,0,.55) 62%,rgba(0,0,0,.85))}
+[data-theme="light"] #player .p-canvas::after{background:linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,.3) 35%,rgba(255,255,255,.65) 62%,rgba(255,255,255,.9))}
 #player .pin{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;width:100%;max-width:520px;margin:0 auto;min-height:0;
   padding:calc(env(safe-area-inset-top,0px) + 10px) 22px calc(var(--safe-b) + 18px)}
 .p-top{display:flex;align-items:center;justify-content:space-between;height:48px}
@@ -1456,6 +1465,7 @@ html.in-ac body #mini:not([hidden]){display:flex!important}
 <script src="discord.js"></script>
 <script src="artistinfo.js"></script>
 <script src="qr.js"></script>
+<script src="canvas.js"></script>
 <script src="features.js"></script>
 <script src="sources.js"></script>
 <script src="now.js"></script>

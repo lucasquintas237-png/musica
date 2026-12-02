@@ -358,7 +358,37 @@ const YTM = (() => {
     return id;
   }
 
-  return { call, search, suggestions, radio, track, album, artist, playlist, walk, txt, audioVersion };
+  /* Videoclip de una canción (para el fondo de vídeo del reproductor): al revés que audioVersion,
+     se busca entre los vídeos y se prefiere el videoclip oficial. '' si no hay ninguno que encaje. */
+  const videoCache = new Map(Object.entries((() => { try { return JSON.parse(localStorage.getItem('mz:videoMap') || '{}'); } catch (_) { return {}; } })()));
+  async function videoVersion(t) {
+    if (!t || !t.id) return '';
+    if (t.vid) return t.vid;                       // la elegiste como vídeo: ese mismo
+    if (videoCache.has(t.id)) return videoCache.get(t.id);
+    let title = t.title || '', artist = t.artist || '';
+    const dash = title.match(/^([^-–—]{2,40}?)\s*[-–—]\s*(.+)$/);
+    if (dash && norm(dash[2])) { artist = dash[1] + ' ' + artist; title = dash[2]; }
+    const nt = norm(title), na = norm(artist).split(' ').filter(w => w.length > 2);
+    if (!nt) return '';
+    let id = '';
+    try {
+      const j = await call('search', { query: `${nt} ${dash ? dash[1] : artist}`.trim(), params: 'EgWKAQIQAWoMEA4QChADEAQQCRAF' });
+      const vids = walk(j, 'musicResponsiveListItemRenderer').map(parseItem)
+        .filter(i => i.kind === 'song' && i.id && i.mvt !== 'MUSIC_VIDEO_TYPE_ATV' && i.mvt !== 'MUSIC_VIDEO_TYPE_PODCAST_EPISODE')
+        .filter(s => {
+          const st = norm(s.title), sa = norm(s.artist + ' ' + s.title);
+          const titleOk = st === nt || (nt.length > 3 && st.includes(nt)) || (st.length > 3 && nt.startsWith(st));
+          return titleOk && (!na.length || na.some(w => sa.includes(w)));
+        });
+      const best = vids.find(v => v.mvt === 'MUSIC_VIDEO_TYPE_OMV') || vids[0];
+      id = best ? best.id : '';
+    } catch (_) { return ''; }
+    videoCache.set(t.id, id);
+    try { localStorage.setItem('mz:videoMap', JSON.stringify(Object.fromEntries([...videoCache].slice(-1500)))); } catch (_) {}
+    return id;
+  }
+
+  return { call, search, suggestions, radio, track, album, artist, playlist, walk, txt, audioVersion, videoVersion };
 })();
 
 /* ======================================================================= reproductor (YouTube IFrame, oculto) */

@@ -735,6 +735,7 @@ const Features = (() => {
         <div class="set" style="cursor:default">${icon('keyboard')}<div class="lbl">Tamaño de letra</div>
           <div class="seg" id="seg-fs">${[[0, 'Normal'], [1, 'Grande'], [2, 'Muy grande']].map(([v, l]) => `<button data-v="${v}" class="${(+s.fontSize || 0) === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
         <div class="set" data-k="animBg">${icon('radio')}<div class="lbl">Fondo animado al ritmo<small>El color de fondo se mueve y late con el BPM mientras suena música</small></div>${sw(s.animBg !== false)}</div>
+        <div class="set" data-k="canvas">${icon('play')}<div class="lbl">Vídeo de fondo<small>En el reproductor, un trozo del videoclip en bucle detrás de la portada. Gasta algo más de datos</small></div>${sw(s.canvas !== false)}</div>
         <div class="set" data-k="aura">${icon('bolt')}<div class="lbl">Aura en la barra<small>Un borde de luz con los colores de la portada que gira y late al ritmo de la canción</small></div>${sw(s.aura !== false)}</div>
       </div>
       <h2 class="sec">Reproducción</h2>
