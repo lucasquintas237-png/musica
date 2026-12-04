@@ -4,6 +4,10 @@ Copia del Android Auto de Custom Shaders Patch (`extension/lua/cars/android_auto
 Solo la usa el BMW; los demás coches siguen con el original.
 
 Qué cambia (archivo `system.lua`):
+- Pantalla principal como la de Android Auto (Coolwalk): el mapa del navegador de CSP en una tarjeta
+  grande a la izquierda, y a la derecha una tarjeta con lo que suena (portada, título, progreso y
+  botones; primero la web Música, si no, lo que diga Windows) y otra con el tiempo. El botón de abajo
+  a la izquierda alterna entre la pantalla principal y la lista de apps.
 - Barra de abajo en el orden de la guía de Google: botón de apps (rejilla de 3×3 puntos),
   las 3 últimas apps abiertas, la píldora de lo que suena, notificaciones con globo de número,
   y a la derecha hora, cobertura y batería. Ya no hay barra de arriba, como en el Android Auto actual.

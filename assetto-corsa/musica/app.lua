@@ -9,8 +9,10 @@
     YouTube (videoplayback con rn=1) y muchísimos dominios, y eso corta la reproducción.
   • Lleva «MusicaAC» en el agente, para que la web sepa que está en el coche y se adapte.
 
-  Instalar: copiar esta carpeta en
+  Instalar: copiar esta carpeta (app.lua, service.lua, status.lua, manifest.ini, icon.png) en
     assettocorsa/extension/lua/cars/android_auto/apps/musica
+  y, para el BMW M135 con el Android Auto nuevo, también en
+    assettocorsa/extension/lua/cars/android_auto_m3e/apps/musica
 ]]
 local WebBrowser = require('shared/web/browser')
 
@@ -32,7 +34,6 @@ local lastSize                    -- tamaño con el que se dibuja la web (menos 
   poner antes de abrir la web. Si cierras sesión en la web, la copia también se borra. ]]
 local saved = ac.storage({ session = '', sessionUntil = 0 })
 local nextSessionCheck = 0
-local nextNowPlaying = 0
 local sessionSeen = false         -- en esta partida ya hubo sesión (para saber si luego la cerraste)
 
 local function restoreSession(p)
@@ -71,6 +72,14 @@ local function getPage()
     redirectAudio = false,
   })
   restoreSession(page)            -- antes de cargar la web, para que entre ya con la sesión
+  -- la web cuenta qué suena (lo pide service.lua) para la pantalla principal y la barra
+  MusicaAC = MusicaAC or {}
+  MusicaAC.page = page
+  page:onReceive('np', function (_, d)
+    if type(d) == 'table' then
+      MusicaAC.np, MusicaAC.npAt = d, os.preciseClock()
+    end
+  end)
   page
     :setMobileMode('landscape')
     :setColorScheme('dark')
@@ -95,13 +104,6 @@ return function (dt)
   touchscreen.boostFrameRate()
 
   local p = getPage()
-  -- la canción que suena, para el cuadro de instrumentos del coche (el título de la web es
-  -- «Canción · Artista», con «⏸ » delante si está en pausa)
-  if os.preciseClock() > nextNowPlaying then
-    nextNowPlaying = os.preciseClock() + 1
-    local t = p:title(true) or ''
-    ac.store('.musica.np', t:find(' · ', 1, true) and t or '')
-  end
   -- cada 20 s se copia la sesión (tras entrar, al renovarse o al cerrarla)
   if os.preciseClock() > nextSessionCheck and not p:loading() then
     nextSessionCheck = os.preciseClock() + 20

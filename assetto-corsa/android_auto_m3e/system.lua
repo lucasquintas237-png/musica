@@ -198,6 +198,186 @@ local appLauncher = {
   end
 }
 
+--[[ Pantalla principal como la de Android Auto (Coolwalk): el mapa en grande a la izquierda y, a la
+  derecha, una tarjeta con lo que suena y otra con el tiempo. El mapa es el navegador de CSP, que se
+  dibuja debajo de esta pantalla: se le deja un hueco con esquinas redondeadas y se mueve su imagen
+  para que quede centrado en él. ]]
+local function findApp(id)
+  for i = 1, #apps do
+    if apps[i].id == id then return apps[i] end
+  end
+end
+
+local function maskCorner(corner, center, r, a0, a1, color)
+  ui.pathLineTo(corner)
+  ui.pathArcTo(center, r, a0, a1, 12)
+  ui.pathFillConvex(color)
+end
+
+-- Lo que suena: primero la web Música (si está abierta en la app), si no, lo que diga Windows.
+local function nowPlaying()
+  local m = MusicaAC
+  local t = os.preciseClock()
+  if m and m.np and m.np.t and m.np.t ~= '' and t - (m.npAt or 0) < 6 then
+    local d = m.np
+    local pos = tonumber(d.cur) or 0
+    if d.p then pos = pos + (t - m.npAt) end
+    return { source = 'musica', title = d.t, artist = d.a or '', cover = d.c ~= '' and d.c or nil,
+      playing = d.p == true, pos = pos, dur = tonumber(d.dur) or 0 }
+  end
+  local c = ac.currentlyPlaying()
+  if c.title ~= '' then
+    return { source = 'music', title = c.title, artist = c.artist, cover = c.hasCover and c or nil,
+      playing = c.isPlaying, pos = c.trackPosition, dur = c.trackDuration }
+  end
+end
+
+local function mediaCommand(np, cmd)
+  if np and np.source == 'musica' and MusicaAC and MusicaAC.cmd then
+    MusicaAC.cmd(cmd)
+  elseif cmd == 'toggle' then ac.mediaPlayPause()
+  elseif cmd == 'next' then ac.mediaNextTrack()
+  else ac.mediaPreviousTrack() end
+end
+
+local playShape, playPress = 0, 0
+local fontBold = 'Segoe UI:@System;Weight=Bold'
+
+local function tapArea(id, p1, p2)
+  ui.setCursor(p1)
+  ui.invisibleButton(id, p2 - p1)
+  return touchscreen.itemTapped()
+end
+
+local function drawMediaCard(dt, p1, p2)
+  ui.drawRectFilled(p1, p2, M3.container, 24)
+  local np = nowPlaying()
+  local appMusica, appMusic = findApp('musica'), findApp('music')
+  if not np then
+    local app = appMusica or appMusic
+    local c = (p1 + p2) / 2
+    if app then
+      ui.setCursor(c - vec2(24, 44))
+      drawAppIcon(app, 48)
+    end
+    ui.dwriteDrawTextClipped('No se está reproduciendo nada', 16, vec2(p1.x, c.y + 12), vec2(p2.x, c.y + 36),
+      ui.Alignment.Center, ui.Alignment.Center, false, rgbm(1, 1, 1, 0.7))
+    if app and tapArea('__dashMedia', p1, p2) then system.openApp(app) end
+    return
+  end
+
+  local pad = 16
+  local h = p2.y - p1.y
+  local cs = math.min(h - pad * 2, (p2.x - p1.x) * 0.4)
+  local cp = p1 + pad
+  if np.cover then
+    ui.drawImageRounded(np.cover, cp, cp + cs, rgbm.colors.white, vec2(0, 0), vec2(1, 1), 16)
+  else
+    ui.drawRectFilled(cp, cp + cs, M3.high, 16)
+  end
+
+  -- texto: de qué app viene, título y artista
+  local tx = cp.x + cs + pad
+  local tr = p2.x - pad
+  local app = np.source == 'musica' and appMusica or appMusic
+  if app then
+    ui.setCursor(vec2(tx, cp.y))
+    drawAppIcon(app, 20)
+    ui.dwriteDrawTextClipped(app.name, 13, vec2(tx + 28, cp.y), vec2(tr, cp.y + 20),
+      ui.Alignment.Start, ui.Alignment.Center, false, rgbm(1, 1, 1, 0.7))
+  end
+  ui.pushDWriteFont(fontBold)
+  ui.dwriteDrawTextClipped(np.title, 20, vec2(tx, cp.y + 32), vec2(tr, cp.y + 60),
+    ui.Alignment.Start, ui.Alignment.Center, false, M3.onSurface)
+  ui.popDWriteFont()
+  ui.dwriteDrawTextClipped(np.artist, 15, vec2(tx, cp.y + 60), vec2(tr, cp.y + 84),
+    ui.Alignment.Start, ui.Alignment.Center, false, rgbm(1, 1, 1, 0.7))
+
+  -- barra de progreso
+  local by = p2.y - pad - 48 - 16
+  if np.dur and np.dur > 0 and np.pos and np.pos >= 0 then
+    local k = math.saturate(np.pos / np.dur)
+    ui.drawRectFilled(vec2(tx, by - 2), vec2(tr, by + 2), rgbm(1, 1, 1, 0.15), 2)
+    ui.drawRectFilled(vec2(tx, by - 2), vec2(math.lerp(tx, tr, k), by + 2), M3.primary, 2)
+  end
+
+  -- controles: anterior, reproducir/pausa y siguiente. El botón grande cambia de forma (Material 3
+  -- Expressive): círculo en pausa, cuadrado redondeado mientras suena, y se encoge un poco al pulsarlo.
+  local cy = p2.y - pad - 24
+  local cx = (tx + tr) / 2
+  playShape = math.applyLag(playShape, np.playing and 1 or 0, 0.8, dt)
+  local bw, bh = 64 - 6 * playPress, 48 - 4 * playPress
+  ui.drawRectFilled(vec2(cx - bw / 2, cy - bh / 2), vec2(cx + bw / 2, cy + bh / 2), M3.primary,
+    math.lerp(bh / 2, 14, playShape))
+  ui.setCursor(vec2(cx - 11, cy - 11))
+  ui.icon(np.playing and ui.Icons.Pause or ui.Icons.Play, 22, M3.surface)
+  ui.setCursor(vec2(cx - 84 - 9, cy - 9))
+  ui.icon(ui.Icons.Back, 18, M3.onSurface)
+  ui.setCursor(vec2(cx + 84 - 9, cy - 9))
+  ui.icon(ui.Icons.Next, 18, M3.onSurface)
+
+  if tapArea('__dashPlay', vec2(cx - 40, cy - 28), vec2(cx + 40, cy + 28)) then mediaCommand(np, 'toggle') end
+  playPress = math.applyLag(playPress, ui.itemHovered() and ui.mouseDown(ui.MouseButton.Left) and 1 or 0, 0.6, dt)
+  if tapArea('__dashPrev', vec2(cx - 124, cy - 28), vec2(cx - 44, cy + 28)) then mediaCommand(np, 'prev') end
+  if tapArea('__dashNext', vec2(cx + 44, cy - 28), vec2(cx + 124, cy + 28)) then mediaCommand(np, 'next') end
+  -- el resto de la tarjeta abre la app
+  if app and tapArea('__dashMedia', p1, vec2(p2.x, by - 6)) then system.openApp(app) end
+end
+
+local function drawWeatherCard(p1, p2)
+  ui.drawRectFilled(p1, p2, M3.container, 24)
+  local pad = 20
+  local cy = (p1.y + p2.y) / 2
+  ui.setCursor(vec2(p1.x + pad, cy - 24))
+  ui.icon(ui.weatherIcon(sim.weatherType), 48, M3.onSurface)
+  ui.pushDWriteFont(fontBold)
+  ui.dwriteDrawTextClipped(string.format('%.0f°', sim.ambientTemperature), 34, vec2(p1.x + pad + 64, p1.y), vec2(p1.x + pad + 160, p2.y),
+    ui.Alignment.Start, ui.Alignment.Center, false, M3.onSurface)
+  ui.popDWriteFont()
+  ui.dwriteDrawTextClipped(ac.getTrackName(), 15, vec2(p1.x + pad + 160, p1.y), vec2(p2.x - pad, p2.y),
+    ui.Alignment.End, ui.Alignment.Center, false, rgbm(1, 1, 1, 0.7))
+  local app = findApp('weather')
+  if app and tapArea('__dashWeather', p1, p2) then system.openApp(app) end
+end
+
+local dashboard = {
+  id = '__dashboard',
+  name = 'Inicio',
+  displays = { 'NAVIGATOR_0' },
+  main = function (dt)
+    local sz = ui.windowSize()
+    local W, Hc = sz.x, sz.y
+    local pad, r = 12, 24
+    local mapW = math.floor((W - pad * 3) * 0.6)
+    local x0, y0, x1, y1 = pad, pad, pad + mapW, Hc - pad
+    local bg = M3.surface
+
+    -- el mapa, centrado en su tarjeta
+    local full = ac.currentDisplaySize()
+    local navCenter = vec2(full.x / 2, (full.y - 44) / 2)
+    local cardCenter = ui.windowPos() + vec2((x0 + x1) / 2, (y0 + y1) / 2)
+    ac.setDynamicTextureShift('NAVIGATOR_0', 1, cardCenter - navCenter)
+
+    -- fondo alrededor del hueco del mapa, con sus esquinas redondeadas
+    ui.drawRectFilled(vec2(0, 0), vec2(W, y0), bg)
+    ui.drawRectFilled(vec2(0, y1), vec2(W, Hc), bg)
+    ui.drawRectFilled(vec2(0, y0), vec2(x0, y1), bg)
+    ui.drawRectFilled(vec2(x1, y0), vec2(W, y1), bg)
+    maskCorner(vec2(x0, y0), vec2(x0 + r, y0 + r), r, math.pi, math.pi * 1.5, bg)
+    maskCorner(vec2(x1, y0), vec2(x1 - r, y0 + r), r, math.pi * 1.5, math.pi * 2, bg)
+    maskCorner(vec2(x1, y1), vec2(x1 - r, y1 - r), r, 0, math.pi * 0.5, bg)
+    maskCorner(vec2(x0, y1), vec2(x0 + r, y1 - r), r, math.pi * 0.5, math.pi, bg)
+    local maps = findApp('navigator')
+    if maps and tapArea('__dashMap', vec2(x0, y0), vec2(x1, y1)) then system.openApp(maps) end
+
+    -- columna derecha
+    local cx0, cx1 = x1 + pad, W - pad
+    local splitY = y0 + math.floor((y1 - y0 - pad) * 0.62)
+    drawMediaCard(dt, vec2(cx0, y0), vec2(cx1, splitY))
+    drawWeatherCard(vec2(cx0, splitY + pad), vec2(cx1, y1))
+  end
+}
+
 local _offsetPos, _scrollOffset = vec2(), vec2()
 
 local function drawApp(app, space, dt, offset)
@@ -247,16 +427,22 @@ local function updateDock()
   for i = 1, math.min(3, #list) do dockApps[i] = list[i] end
 end
 
--- Botón de apps: rejilla de 3×3 puntos. Al pulsarlo, el círculo se transforma en un cuadrado
+-- Botón de apps: rejilla de 3×3 puntos; con la lista de apps abierta pasa a ser el de la pantalla
+-- principal (como dice la guía de Google). Al pulsarlo, el círculo se transforma en un cuadrado
 -- redondeado (cambio de forma de Material 3 Expressive) y vuelve suave al soltar.
-local function drawLauncherButton(center, pressed, selected)
+local function drawLauncherButton(center, pressed, onLauncher)
   local r = 20 - 2 * pressed
-  local bg = selected and M3.primaryContainer or M3.high
-  ui.drawRectFilled(center - r, center + r, bg, math.lerp(r, r * 0.45, pressed))
-  local col = selected and M3.onPrimaryContainer or M3.onSurface
-  for i = -1, 1 do
-    for j = -1, 1 do
-      ui.drawCircleFilled(center + vec2(i * 6.5, j * 6.5), 2.2, col, 10)
+  ui.drawRectFilled(center - r, center + r, M3.high, math.lerp(r, r * 0.45, pressed))
+  local col = M3.onSurface
+  if onLauncher then
+    ui.drawRectFilled(center + vec2(-9, -8), center + vec2(-1.5, 8), col, 2.5)
+    ui.drawRectFilled(center + vec2(1.5, -8), center + vec2(9, -1.5), col, 2.5)
+    ui.drawRectFilled(center + vec2(1.5, 1.5), center + vec2(9, 8), col, 2.5)
+  else
+    for i = -1, 1 do
+      for j = -1, 1 do
+        ui.drawCircleFilled(center + vec2(i * 6.5, j * 6.5), 2.2, col, 10)
+      end
     end
   end
 end
@@ -289,6 +475,7 @@ local function drawBottomBar(space, dt)
   ui.invisibleButton('__btnHome', vec2(70, H))
   if touchscreen.itemTapped() then
     if showPreviousApps then showPreviousApps = false
+    elseif appNext == appLauncher then system.openApp(dashboard, true)
     else system.openApp(appLauncher, true) end
     closeAllPopups()
   elseif touchscreen.itemLongTapped() then
@@ -381,7 +568,7 @@ local function drawBottomBar(space, dt)
   end
 end
 
-appNext = appLauncher
+appNext = dashboard
 
 local previewBaseSize = ac.currentDisplaySize() - vec2(0, system.bottomBarHeight + system.topBarHeight)
 local previewBasePos = ac.currentDisplayPosition() + vec2(0, system.topBarHeight)
