@@ -32,6 +32,7 @@ local lastSize                    -- tamaño con el que se dibuja la web (menos 
   poner antes de abrir la web. Si cierras sesión en la web, la copia también se borra. ]]
 local saved = ac.storage({ session = '', sessionUntil = 0 })
 local nextSessionCheck = 0
+local nextNowPlaying = 0
 local sessionSeen = false         -- en esta partida ya hubo sesión (para saber si luego la cerraste)
 
 local function restoreSession(p)
@@ -94,6 +95,13 @@ return function (dt)
   touchscreen.boostFrameRate()
 
   local p = getPage()
+  -- la canción que suena, para el cuadro de instrumentos del coche (el título de la web es
+  -- «Canción · Artista», con «⏸ » delante si está en pausa)
+  if os.preciseClock() > nextNowPlaying then
+    nextNowPlaying = os.preciseClock() + 1
+    local t = p:title(true) or ''
+    ac.store('.musica.np', t:find(' · ', 1, true) and t or '')
+  end
   -- cada 20 s se copia la sesión (tras entrar, al renovarse o al cerrarla)
   if os.preciseClock() > nextSessionCheck and not p:loading() then
     nextSessionCheck = os.preciseClock() + 20

@@ -900,6 +900,8 @@ const App = {
     const p = this.state.playing;
     $$('[data-act=toggle] use').forEach(u => u.setAttribute('href', p ? '#i-pause' : '#i-play'));
     $('#player').classList.toggle('playing', p);
+    // en el coche, el título dice si está en pausa (lo lee el cuadro de instrumentos)
+    if (IN_AC && this.current) document.title = (p ? '' : '⏸ ') + `${this.current.title} · ${this.current.artist}`;
     this.wave && this.wave.setPlaying(p);
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = p ? 'playing' : 'paused';
   },
