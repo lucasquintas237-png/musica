@@ -25,6 +25,7 @@ local page ---@type WebBrowser
 local keyboard
 local navbar, navbarActive, navbarHold = 0, 0, 0
 local btnSize = vec2(32, 32)
+local lastSize                    -- tamaño con el que se dibuja la web (menos el teclado si está abierto)
 
 --[[ Sesión guardada: el navegador del juego no siempre conserva las cookies entre partidas, así
   que la app guarda la de la sesión en su propio almacenamiento de Assetto Corsa y la vuelve a
@@ -98,18 +99,28 @@ return function (dt)
     nextSessionCheck = os.preciseClock() + 20
     backupSession(p)
   end
-  local size = ui.availableSpace()
-  ui.dummy(size)
-  p:resize(size * (1 / DENSITY))
-  local r1, r2 = ui.itemRect()
+  --[[ Con el teclado del coche abierto, la web se encoge a la parte que queda por encima (como en un
+    móvil): así los menús, las hojas y el buscador se recolocan encima del teclado en vez de quedar
+    tapados. El alto cambia con la animación del teclado, pero la web solo se redimensiona cuando
+    cambia de verdad (unos píxeles), para no recalcularla en cada fotograma. ]]
+  local full = ui.availableSpace()
+  local kb = math.max(0, touchscreen.keyboardOffset() - system.bottomBarHeight)
+  kb = math.min(kb, full.y - 80)
+  ui.dummy(full)
+  local r1 = ui.itemRect()
+  local size = vec2(full.x, full.y - kb)
+  if not lastSize or math.abs(lastSize.y - size.y) > 4 or lastSize.x ~= size.x then
+    lastSize = size:clone()
+    p:resize(size * (1 / DENSITY))
+  end
   if not p:focused() then p:focus(true) end
-  p:draw(r1, r2, false)
+  p:draw(r1, r1 + lastSize, false)
 
   -- toques: a la web, salvo arriba del todo cuando se ve la barra
   if touchscreen.touched() then
     local pos = ui.mouseLocalPos()
-    if pos.y < size.y - math.max(0, touchscreen.keyboardOffset() - system.bottomBarHeight) and pos.y > 32 * navbar then
-      p:touchInput({ pos:div(size) })
+    if pos.y < lastSize.y and pos.y > 32 * navbar then
+      p:touchInput({ pos:div(lastSize) })
       -- deslizar hacia abajo enseña la barra un momento
       if ui.mouseDelta().y > 20 then
         navbarActive, navbarHold = 1, os.preciseClock() + 2
