@@ -49,12 +49,12 @@ const Remote = (() => {
       api('POST', 'presence', st).catch(() => {});
     }, now ? 0 : 400);
   }
-  // latido: mientras suena, cada 20 s (corrige cualquier desfase); con la app a la vista y en
-  // pausa, cada minuto (para saber que sigue abierta)
+  // latido: mientras suena, cada 10 s (corrige cualquier desfase; lo usa, por ejemplo, la
+  // sincronización con las luces de Roblox); con la app a la vista y en pausa, cada minuto
   setInterval(() => {
     if (!on()) return;
     const gap = Date.now() - lastBeat;
-    if ((App.state.playing && gap > 20e3) || (document.visibilityState === 'visible' && gap > 55e3)) push(true);
+    if ((App.state.playing && gap > 10e3) || (document.visibilityState === 'visible' && gap > 55e3)) push(true);
   }, 5e3);
   addEventListener('pagehide', () => { if (on()) api('POST', 'presence', state(true), true).catch(() => {}); });
 
@@ -99,14 +99,16 @@ const Remote = (() => {
     App.on('track', () => push());
     const up = App.updatePlaying;
     App.updatePlaying = function (...a) { const r = up.apply(this, a); push(); return r; };
-    // saltos con la barra de progreso
-    let lastPos = 0, lastAt = 0;
+    // saltos con la barra de progreso, y cortes de más de 1 s (la conexión se para a cargar)
+    // (se compara con el punto de partida, no con el último tic, para que un corte lento también cuente)
+    let aPos = 0, aAt = 0;
     App.on('time', ({ cur }) => {
       const now = Date.now();
-      if (App.state.playing && lastAt && Math.abs(cur - (lastPos + (now - lastAt) / 1000)) > 3) push();
+      if (!App.state.playing) { aAt = 0; return; }
+      if (aAt && Math.abs(cur - (aPos + (now - aAt) / 1000)) > 1) { push(); aPos = cur; aAt = now; }
       // la duración de la canción ya se sabe: se cuenta (si antes no se sabía)
-      else if (App.current && durSent !== App.current.id && App.state.playing && Player.duration() > 0 && loadedId() === App.current.id) { durSent = App.current.id; push(); }
-      lastPos = cur; lastAt = now;
+      else if (App.current && durSent !== App.current.id && Player.duration() > 0 && loadedId() === App.current.id) { durSent = App.current.id; push(); }
+      if (!aAt) { aPos = cur; aAt = now; }
     });
     const wait = () => on() ? (push(true), poll()) : setTimeout(wait, 1500);
     setTimeout(wait, 1500);
